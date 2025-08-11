@@ -8,4 +8,4 @@ langchain-qdrant
 langchain-ollama
 unstructured[pdf]
 onnx==1.16.1
-qdrant-client
+qdrant-clientsentence-transformers==5.0.0

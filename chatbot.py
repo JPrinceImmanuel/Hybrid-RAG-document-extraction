@@ -2,20 +2,21 @@
 
 import os
 from langchain_community.embeddings import HuggingFaceBgeEmbeddings
-from langchain_community.vectorstores import Qdrant
+from langchain_qdrant import QdrantVectorStore, FastEmbedSparse, RetrievalMode
 from langchain_ollama import ChatOllama
 from qdrant_client import QdrantClient
-from langchain import PromptTemplate
+from langchain_core.prompts import PromptTemplate
 from langchain.chains import RetrievalQA
 import streamlit as st
 
 class ChatbotManager:
     def __init__(
         self,
-        model_name: str = "BAAI/bge-small-en",
-        device: str = "cpu",
+        dense_model_name: str = "BAAI/bge-small-en",
+        sparse_model_name: str= "Qdrant/bm42-all-minilm-l6-v2-attentions",
+        device: str = "mps",
         encode_kwargs: dict = {"normalize_embeddings": True},
-        llm_model: str = "llama3.2:3b",
+        llm_model: str = "llama3:8b",
         llm_temperature: float = 0.7,
         qdrant_url: str = "http://localhost:6333",
         collection_name: str = "vector_db",
@@ -32,7 +33,8 @@ class ChatbotManager:
             qdrant_url (str): The URL for the Qdrant instance.
             collection_name (str): The name of the Qdrant collection.
         """
-        self.model_name = model_name
+        self.dense_model_name = dense_model_name
+        self.sparse_model_name = sparse_model_name
         self.device = device
         self.encode_kwargs = encode_kwargs
         self.llm_model = llm_model
@@ -40,11 +42,16 @@ class ChatbotManager:
         self.qdrant_url = qdrant_url
         self.collection_name = collection_name
 
-        # Initialize Embeddings
-        self.embeddings = HuggingFaceBgeEmbeddings(
-            model_name=self.model_name,
+        # Initialize dense Embeddings
+        self.dense_embeddings = HuggingFaceBgeEmbeddings(
+            model_name=self.dense_model_name,
             model_kwargs={"device": self.device},
             encode_kwargs=self.encode_kwargs,
+        )
+
+        # Initialize sparse Embeddings
+        self.sparse_embeddings = FastEmbedSparse(
+            sparse_model_name = self.sparse_model_name
         )
 
         # Initialize Local LLM
@@ -71,11 +78,14 @@ Helpful answer:
         )
 
         # Initialize the Qdrant vector store
-        self.db = Qdrant(
+        self.db = QdrantVectorStore(
             client=self.client,
-            embeddings=self.embeddings,
-            collection_name=self.collection_name
+            embedding=self.dense_embeddings,
+            sparse_embedding = self.sparse_embeddings,
+            collection_name=self.collection_name,
+            retrieval_mode = RetrievalMode.HYBRID,
         )
+
 
         # Initialize the prompt
         self.prompt = PromptTemplate(
@@ -83,23 +93,8 @@ Helpful answer:
             input_variables=['context', 'question']
         )
 
-        # Initialize the retriever
-        self.retriever = self.db.as_retriever(search_kwargs={"k": 1})
 
-        # Define chain type kwargs
-        self.chain_type_kwargs = {"prompt": self.prompt}
-
-        # Initialize the RetrievalQA chain with return_source_documents=False
-        self.qa = RetrievalQA.from_chain_type(
-            llm=self.llm,
-            chain_type="stuff",
-            retriever=self.retriever,
-            return_source_documents=False,  # Set to False to return only 'result'
-            chain_type_kwargs=self.chain_type_kwargs,
-            verbose=False
-        )
-
-    def get_response(self, query: str) -> str:
+    def get_response(self, query: str, filters: dict = None) -> str:
         """
         Processes the user's query and returns the chatbot's response.
 
@@ -110,8 +105,32 @@ Helpful answer:
             str: The chatbot's response.
         """
         try:
-            response = self.qa.run(query)
-            return response  # 'response' is now a string containing only the 'result'
+            search_kwargs = {"k": 3}
+            if filters:
+                search_kwargs["filter"] =  filters
+
+          
+                
+            retriever = self.db.as_retriever(search_type = "similarity",search_kwargs=search_kwargs)
+
+            qa_chain = RetrievalQA.from_chain_type(
+                    llm=self.llm,
+                    chain_type="stuff",
+                    retriever=retriever,
+                    return_source_documents=False,
+                    chain_type_kwargs={"prompt": self.prompt},
+                    verbose=False,
+                )
+
+                
+
+            return qa_chain.run(query)
+            # response = self.qa.run(query)
+            # return response  # 'response' is now a string containing only the 'result'
         except Exception as e:
             st.error(f"⚠️ An error occurred while processing your request: {e}")
             return "⚠️ Sorry, I couldn't process your request at the moment."
+
+
+    
+   

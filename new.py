@@ -39,12 +39,12 @@ st.set_page_config(
 # Sidebar
 with st.sidebar:
     # You can replace the URL below with your own logo URL or local image path
-    st.image("logo.png", use_column_width=True)
+    st.image("logo.png", use_container_width=True)
     st.markdown("### 📚 Your Personal Document Assistant")
     st.markdown("---")
     
     # Navigation Menu
-    menu = ["🏠 Home", "🤖 Chatbot", "📧 Contact"]
+    menu = ["🏠 Home", "🤖 Chatbot"]
     choice = st.selectbox("Navigate", menu)
 
 # Home Page
@@ -53,7 +53,7 @@ if choice == "🏠 Home":
     st.markdown("""
     Welcome to **Document Buddy App**! 🚀
 
-    **Built using Open Source Stack (Llama 3.2, BGE Embeddings, and Qdrant running locally within a Docker Container.)**
+    **Built using Open Source Stack (Llama 3:8B, BGE Embeddings, and Qdrant running locally within a Docker Container.)**
 
     - **Upload Documents**: Easily upload your PDF documents.
     - **Summarize**: Get concise summaries of your documents.
@@ -64,7 +64,7 @@ if choice == "🏠 Home":
 
 # Chatbot Page
 elif choice == "🤖 Chatbot":
-    st.title("🤖 Chatbot Interface (Llama 3.2 RAG 🦙)")
+    st.title("🤖 Chatbot Interface (Llama 3:8B RAG 🦙)")
     st.markdown("---")
     
     # Create three columns
@@ -103,8 +103,9 @@ elif choice == "🤖 Chatbot":
                 try:
                     # Initialize the EmbeddingsManager
                     embeddings_manager = EmbeddingsManager(
-                        model_name="BAAI/bge-small-en",
-                        device="cpu",
+                        dense_model_name = "BAAI/bge-small-en",
+                        sparse_model_name = "Qdrant/bm42-all-minilm-l6-v2-attentions",
+                        device="mps",
                         encode_kwargs={"normalize_embeddings": True},
                         qdrant_url="http://localhost:6333",
                         collection_name="vector_db"
@@ -119,10 +120,11 @@ elif choice == "🤖 Chatbot":
                     # Initialize the ChatbotManager after embeddings are created
                     if st.session_state['chatbot_manager'] is None:
                         st.session_state['chatbot_manager'] = ChatbotManager(
-                            model_name="BAAI/bge-small-en",
-                            device="cpu",
+                            dense_model_name = "BAAI/bge-small-en",
+                            sparse_model_name = "Qdrant/bm42-all-minilm-l6-v2-attentions",
+                            device="mps",
                             encode_kwargs={"normalize_embeddings": True},
-                            llm_model="llama3.2:3b",
+                            llm_model="llama3:8B",
                             llm_temperature=0.7,
                             qdrant_url="http://localhost:6333",
                             collection_name="vector_db"
@@ -165,19 +167,3 @@ elif choice == "🤖 Chatbot":
                 # Display chatbot message
                 st.chat_message("assistant").markdown(answer)
                 st.session_state['messages'].append({"role": "assistant", "content": answer})
-
-# Contact Page
-elif choice == "📧 Contact":
-    st.title("📬 Contact Us")
-    st.markdown("""
-    We'd love to hear from you! Whether you have a question, feedback, or want to contribute, feel free to reach out.
-
-    - **Email:** [developer@example.com](mailto:aianytime07@gmail.com) ✉️
-    - **GitHub:** [Contribute on GitHub](https://github.com/AIAnytime/Document-Buddy-App) 🛠️
-
-    If you'd like to request a feature or report a bug, please open a pull request on our GitHub repository. Your contributions are highly appreciated! 🙌
-    """)
-
-# Footer
-st.markdown("---")
-st.markdown("© 2024 Document Buddy App by AI Anytime. All rights reserved. 🛡️")
